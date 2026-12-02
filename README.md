@@ -27,6 +27,9 @@ mision_aire_antioquia.md   → el ejemplo grande: una investigación de varias c
 salidas/                   → aquí el agente deja informes y CSV (se crea sola)
 
 correr_managed.py          → opcional: el agente corriendo en Claude Managed Agents
+
+mision_ciberinteligencia.md, ciber_lotes.py,
+mision_ciber_alerta.md, programar_ciber.ps1   → módulo de ciberinteligencia (sección 9)
 ```
 
 Herramientas del servidor MCP `datos`:
@@ -274,6 +277,58 @@ uv run correr_managed.py mision_mi_tema.md     # o una pregunta entre comillas
   Sessions, con la traza completa y su costo.
 - Cada sesión empieza en blanco: las misiones de varias corridas, como `aire_antioquia`, no
   conservan su bitácora.
+
+## 9. Módulo de ciberinteligencia
+
+Un caso completo construido sobre el taller: vigila delitos informáticos, incidentes de
+seguridad digital y amenazas, carga solo las novedades y las muestra en un dashboard y en
+un globo 3D.
+
+| Archivo | Qué hace |
+|---|---|
+| `mision_ciberinteligencia.md` | Misión de análisis completo: informe, CSV y dashboard (una corrida del agente) |
+| `ciber_lotes.py` | Carga por lotes **sin agente y sin costo**: trae solo lo nuevo y regenera dashboard y globo |
+| `mision_ciber_alerta.md` | Misión corta: el agente escribe una alerta cuando un lote trae novedades |
+| `programar_ciber.ps1` | Programa la carga en el Programador de tareas de Windows |
+
+Fuentes (datos.gov.co): delitos informáticos de la Policía (`4v6r-wu98`), gestión de
+incidentes de ColCERT (`agi2-ekag`) e indicadores de compromiso de MinTIC (`8zmi-ic7j`).
+
+```bash
+uv run agente.py ciberinteligencia       # análisis completo con el agente
+uv run ciber_lotes.py                    # un lote: solo novedades, gratis
+uv run ciber_lotes.py --con-agente       # y si hubo novedades, alerta del agente (máx. US$0,50)
+uv run ciber_lotes.py --probar-agente    # alerta sobre el último lote guardado
+```
+
+Programarlo en Windows (cada hora, alerta solo cuando hay novedades):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\programar_ciber.ps1 -CadaHoras 1 -ConAgente
+powershell -ExecutionPolicy Bypass -File .\programar_ciber.ps1 -Quitar
+```
+
+**Cómo sabe qué es nuevo.** Antes de descargar, mira la fecha de publicación de cada dataset
+(`rowsUpdatedAt`); si no cambió, no baja nada. Delitos e incidentes se publican reemplazando
+todo el dataset, así que el lote vuelve a traer solo los últimos 4 meses agregados y detecta
+meses nuevos y correcciones tardías. Los indicadores crecen por lotes, así que trae solo las
+filas con `:updated_at` posterior a la última marca guardada.
+
+**Qué deja en `salidas/ciber/`:** `dashboard_ciber.html`, `globo_ciber.html` (IP de los
+indicadores y eventos de Colombia, con las primicias resaltadas), `novedades_ultimo.md`,
+`alerta_ultima.md`, los CSV acumulados, `estado.json` (la memoria entre lotes) y `lotes.log`.
+
+**Límites que conviene tener presentes:**
+- Las IP se ubican con [ip-api.com](https://ip-api.com) (gratis, sin llave): solo se envían
+  las IP públicas del dataset, una vez cada una. `CIBER_GEO=0` en `.env` lo apaga.
+- La ubicación de una IP es la del servidor (a menudo una VPS o un proxy), no la del atacante,
+  y los datos no relacionan IP con incidentes en Colombia: los arcos del globo son ilustrativos.
+- "Primicia" depende de cuándo publica el portal: los indicadores llegan cada dos semanas,
+  ColCERT y la Policía cada mes, aproximadamente.
+- Más casos registrados pueden reflejar más denuncias o reportes, no necesariamente más ataques.
+
+Variables opcionales en `.env`: `CIBER_VENTANA_MESES` (3), `CIBER_DIAS_IOC` (90, carga inicial
+de indicadores), `CIBER_PRESUPUESTO_AGENTE` (0.5) y `CIBER_TURNOS_AGENTE` (15).
 
 ## Problemas comunes
 
